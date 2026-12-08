@@ -52,8 +52,13 @@ need to allow it.
 Server `imap.mail.yahoo.com`, port 993, SSL.
 
 1. Open [login.yahoo.com/account/security](https://login.yahoo.com/account/security).
-2. Click **Generate app password** (or *Manage app passwords*), name it *TacoSort*, click **Generate**.
+2. Under **External connections** click **Create app password** (older pages say *Generate app
+   password*), name it *TacoSort* and create it.
 3. Paste the password into TacoSort.
+
+No such button? Yahoo doesn't offer app passwords to every account, and it doesn't say why. Sign out of
+Yahoo and back in, or look again in a few days. If it stays missing, only
+[Yahoo's help](https://help.yahoo.com/kb/SLN15241.html) can turn it on; TacoSort has no other way in.
 
 ## iCloud Mail (icloud.com, me.com, mac.com)
 

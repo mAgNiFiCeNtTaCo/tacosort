@@ -88,9 +88,12 @@ PROVIDERS: dict[str, Provider] = {
             notes=(
                 "Yahoo needs an app password, not your normal Yahoo password.\n"
                 "1. Open https://login.yahoo.com/account/security (Account Security).\n"
-                "2. Click 'Generate app password' (or 'Manage app passwords'), name it TacoSort and "
-                "click Generate.\n"
-                "3. Copy the password Yahoo shows and paste it into TacoSort."
+                "2. Under 'External connections' click 'Create app password' (older pages say "
+                "'Generate app password'), name it TacoSort and create it.\n"
+                "3. Copy the password Yahoo shows and paste it into TacoSort.\n"
+                "No such button? Yahoo doesn't offer app passwords to every account. Sign out of Yahoo "
+                "and back in, or look again in a few days; if it stays missing, only Yahoo's help can "
+                "turn it on."
             ),
             domains=(
                 "yahoo.com", "ymail.com", "rocketmail.com", "yahoo.co.uk", "yahoo.ca", "yahoo.fr",

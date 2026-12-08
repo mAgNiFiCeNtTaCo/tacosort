@@ -271,8 +271,9 @@ Full details, and what to do when it goes wrong: [docs/providers.md](docs/provid
 
 - **Gmail:** turn on 2-Step Verification, then create an app password at
   [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-- **Yahoo:** Account Security > Generate app password
-  ([login.yahoo.com/account/security](https://login.yahoo.com/account/security)).
+- **Yahoo:** Account Security > External connections > Create app password
+  ([login.yahoo.com/account/security](https://login.yahoo.com/account/security)). Yahoo doesn't show the
+  button on every account; see [docs/providers.md](docs/providers.md).
 - **iCloud:** with two-factor authentication on, go to [account.apple.com](https://account.apple.com) >
   Sign-In and Security > App-Specific Passwords.
 - **Outlook.com / Hotmail / Live / MSN:** Microsoft no longer allows passwords here. TacoSort signs in
