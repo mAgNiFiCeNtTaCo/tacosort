@@ -19,6 +19,7 @@ class Provider:
     port: int
     ssl: bool                     # True = TLS from the start (port 993); False = STARTTLS upgrade
     auth: str                     # "password" (app password) | "oauth2-google" | "oauth2-microsoft"
+                                  # (a Yahoo account may also be saved as "oauth2-yahoo": auth.yahoo_available)
     app_password_url: str = ""    # page where the person creates an app password (or app registration)
     notes: str = ""               # plain-English setup steps
     domains: tuple[str, ...] = () # email domains that mean "this provider"

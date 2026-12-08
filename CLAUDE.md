@@ -14,6 +14,10 @@ The owner isn't a programmer: explain in plain words.
 - `tacosort/models.py`, `backend.py`, `testing.py`: shared contracts and the in-memory `FakeBackend`
   (modes `gmail=True`, `uidplus=False`, `move_filter`).
 - `tacosort/imap/`: providers, keychain + OAuth, `ImapBackend`.
+- `tacosort/appkeys.py`: TacoSort's own Yahoo client ID. Never in the source: `packaging/build.py` writes
+  it into `tacosort/_appkeys.py` (gitignored) from the GitHub secret `YAHOO_CLIENT_ID`. No ID = the Yahoo
+  sign-in (`auth.yahoo_*`, account auth `oauth2-yahoo`) is off everywhere. `docs/yahoo-oauth.md` has the
+  switch-on steps. Asked Yahoo 2026-12-08; built from Yahoo's documentation, never tried against Yahoo.
 - `tacosort/classify/`: guards, user rules, heuristics, AI (`pipeline.py` holds the decision order).
 - `tacosort/store.py`, `learner.py`, `engine.py`, `schedule.py`: state, learning, runs, background task.
 - `tacosort/companies.py`: company sub-folders (`Promotions/Crunchyroll`), naming, the threshold, and
@@ -56,6 +60,9 @@ The owner isn't a programmer: explain in plain words.
 - Local state (`config.yaml`, `state.sqlite3`, `tacosort.log` in the data dir) holds mail metadata:
   never commit it.
 - Public repo: push freely, but nothing personal in committed files.
+- Never commit a Yahoo client ID or `tacosort/_appkeys.py`, and never print the ID in a log or a
+  self-check. An account with auth `oauth2-yahoo` never reaches the AI step (Yahoo's rule: mail data goes
+  to nobody else); keep that when changing `classify/pipeline.py`.
 - Not on PyPI: docs install with `pipx install git+https://github.com/mAgNiFiCeNtTaCo/tacosort`.
 - The phone page: never Funnel, never bind anything but 127.0.0.1; a change (POST) needs `X-TacoSort: 1`,
   JSON and a same-origin Origin; a request through Tailscale needs a login in `phone_logins`.

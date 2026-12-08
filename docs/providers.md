@@ -58,7 +58,10 @@ Server `imap.mail.yahoo.com`, port 993, SSL.
 
 No such button? Yahoo doesn't offer app passwords to every account, and it doesn't say why. Sign out of
 Yahoo and back in, or look again in a few days. If it stays missing, only
-[Yahoo's help](https://help.yahoo.com/kb/SLN15241.html) can turn it on; TacoSort has no other way in.
+[Yahoo's help](https://help.yahoo.com/kb/SLN15241.html) can turn it on.
+
+The other way in, signing in on Yahoo's own page, is built into TacoSort but switched off until Yahoo
+approves it: [yahoo-oauth.md](yahoo-oauth.md).
 
 ## iCloud Mail (icloud.com, me.com, mac.com)
 

@@ -35,6 +35,7 @@ from .actions import (  # noqa: F401 - the mail work lives in actions.py; these 
     MAX_SORT_ROUNDS,
     SAFETY_LIMIT_TEXT,
     enabled_accounts,
+    finish_yahoo,
     learn,
     preview,
     schedule_is_on,
@@ -1065,6 +1066,10 @@ class AddAccount:
         self.port = tk.StringVar(value="993")
         self.ssl = tk.BooleanVar(value=True)
         self.note = tk.StringVar()
+        self.code = tk.StringVar()
+        self.use_password = False       # a Yahoo account: the person chose an app password over Yahoo's page
+        self.signin: Any = None         # a Yahoo sign-in that was started and is not finished yet
+        self.win.protocol("WM_DELETE_WINDOW", self._close)
         self._step_email()
         self.win.grab_set()
 
@@ -1072,8 +1077,18 @@ class AddAccount:
         for child in self.body.winfo_children():
             child.destroy()
 
+    def _stop_signin(self) -> None:
+        signin, self.signin = self.signin, None
+        if signin is not None:
+            cli._auth().yahoo_cancel(signin)
+
+    def _close(self) -> None:
+        self._stop_signin()
+        self.win.destroy()
+
     def _step_email(self) -> None:
         px = self.px
+        self._stop_signin()
         self._clear()
         ttk.Label(self.body, text="Step 1 of 2: which email?", style="H2.TLabel").pack(anchor="w",
                                                                                    pady=(0, px(PAD)))
@@ -1105,16 +1120,24 @@ class AddAccount:
             self.short.set(cli._suggest_id(cfg, self.provider.key, email))
             self.host.set(self.provider.host)
         self.note.set("")
+        self.use_password = False
         self._step_details()
+
+    def _yahoo_offered(self) -> bool:
+        """True when this copy of TacoSort can sign this account in on Yahoo's own page."""
+        return self.provider.key == "yahoo" and cli._auth().yahoo_available()
 
     def _step_details(self) -> None:
         px = self.px
+        self._stop_signin()
         self._clear()
         p = self.provider
         b = self.body
+        yahoo = self._yahoo_offered() and not self.use_password
         if self.existing is not None:
-            self.app.look.wrapped(b, f"{self.existing.email} is already set up (as '{self.existing.id}'). You can give it a new "
-                       "app password here.").pack(fill="x", pady=(0, px(PAD)))
+            self.app.look.wrapped(b, f"{self.existing.email} is already set up (as '{self.existing.id}'). You can "
+                       + ("sign it in again here." if yahoo else "give it a new app password here.")).pack(
+                fill="x", pady=(0, px(PAD)))
         elif p.key == "custom":
             self.app.look.wrapped(b, "TacoSort doesn't recognise this email provider, so it needs the IMAP server details. "
                        "Your provider's help pages list them (look for 'IMAP settings').").pack(
@@ -1139,7 +1162,16 @@ class AddAccount:
             ttk.Entry(line, textvariable=self.short, width=24).pack(side="left", padx=px(8))
 
         row = ttk.Frame(b)               # packed below the explanation; its buttons are made inside it
-        if p.auth == "password":
+        if yahoo:
+            self.app.look.wrapped(b, "The easy way: sign in on Yahoo's own page. Your browser opens, you type your "
+                       "Yahoo password there (never in TacoSort) and let TacoSort read and move your mail. You "
+                       "can take that access away at any time in your Yahoo account.").pack(fill="x")
+            self.app.look.wrapped(b, "AI sorting, if you ever turn it on, is not used for an account signed in "
+                       "this way.", "Muted.TLabel").pack(fill="x", pady=(px(6), px(PAD)))
+            self.save_button = ttk.Button(row, text="Sign in with Yahoo", command=self._yahoo_start,
+                                          style="Primary.TButton", cursor="hand2")
+            Tip(self.save_button, self.app.look, "Opens Yahoo's sign-in page in your browser.")
+        elif p.auth == "password":
             self.app.look.wrapped(b, f"TacoSort needs an app password for {p.name}. That is a second password made just for "
                        "TacoSort. Your normal password stays secret, and you can cancel the app password at any "
                        "time. Make one, copy it, and paste it below.").pack(fill="x")
@@ -1173,7 +1205,104 @@ class AddAccount:
         row.pack(anchor="w", pady=px(PAD))
         self.save_button.pack(side="left")
         ttk.Button(row, text="Back", command=self._step_email, cursor="hand2").pack(side="left", padx=px(PAD))
+        if yahoo:
+            other = ttk.Button(row, text="Use an app password instead", command=self._choose_password,
+                               cursor="hand2")
+            other.pack(side="left")
+            Tip(other, self.app.look, "For when you would rather not sign in through your browser.")
         self.app.look.wrapped(b, "", textvariable=self.note).pack(fill="x")
+
+    def _choose_password(self) -> None:
+        self.use_password = True
+        self.note.set("")
+        self._step_details()
+
+    def _yahoo_start(self) -> None:
+        acct = self._account()
+        if acct is None:
+            return
+        acct = dataclasses.replace(acct, auth="oauth2-yahoo", oauth_client_id="")
+        try:
+            signin = cli._auth().yahoo_begin()
+        except BackendError as e:
+            self.note.set(f"The Yahoo sign-in couldn't start: {for_app(plain_error(e))}")
+            return
+        self.signin = signin
+        webbrowser.open(signin.url)
+        if signin.needs_code:
+            self._step_yahoo_code(acct, signin)
+        else:
+            self.note.set("Your browser opened Yahoo's page. Approve TacoSort there; this window carries on "
+                          "by itself when you have.")
+            self.save_button.state(["disabled"])
+            self._yahoo_finish(acct, signin, None)
+
+    def _step_yahoo_code(self, acct: AccountConfig, signin: Any) -> None:
+        px = self.px
+        self._clear()
+        b = self.body
+        self.code.set("")
+        ttk.Label(b, text="Almost there: the code from Yahoo", style="H2.TLabel").pack(
+            anchor="w", pady=(0, px(PAD * 1.5)))
+        self.app.look.wrapped(b, "Your browser opened Yahoo's page. Sign in there and agree. Yahoo then shows a "
+                   "short code: copy it and paste it below.").pack(fill="x")
+        again = ttk.Button(b, text="Open Yahoo's page again", cursor="hand2",
+                           command=lambda: webbrowser.open(signin.url))
+        again.pack(anchor="w", pady=px(PAD * 1.5))
+        Tip(again, self.app.look, "For when the browser did not open, or you closed the page.")
+        line = ttk.Frame(b)
+        line.pack(anchor="w", pady=(0, px(PAD)))
+        ttk.Label(line, text="Paste the code here", style="Muted.TLabel").pack(side="left")
+        entry = ttk.Entry(line, textvariable=self.code, width=30)
+        entry.pack(side="left", padx=px(8))
+        entry.focus_set()
+        row = ttk.Frame(b)
+        row.pack(anchor="w", pady=px(PAD))
+
+        def finish() -> None:
+            if not self.code.get().strip():
+                self.note.set("Paste the code Yahoo shows first.")
+                return
+            self._yahoo_finish(acct, signin, self.code.get())
+
+        self.save_button = ttk.Button(row, text="Check it and save", command=finish, style="Primary.TButton",
+                                      cursor="hand2")
+        self.save_button.pack(side="left")
+        Tip(self.save_button, self.app.look, "Finishes the sign-in and checks TacoSort can read this mailbox.")
+        entry.bind("<Return>", lambda _e: finish())
+        ttk.Button(row, text="Back", command=self._step_details, cursor="hand2").pack(side="left", padx=px(PAD))
+        self.app.look.wrapped(b, "", textvariable=self.note).pack(fill="x")
+        self.note.set("")
+
+    def _yahoo_finish(self, acct: AccountConfig, signin: Any, code: str | None) -> None:
+        if code is not None:
+            self.note.set("Checking with Yahoo...")
+        existing = self.existing
+
+        def done(result: Any, error: BaseException | None) -> None:
+            problem, folders = result if error is None else (plain_error(error), 0)
+            stopped = self.signin is not signin          # Back or the window's X while this was running
+            if not stopped and (code is None or not problem):
+                self.signin = None           # used up (a mistyped code may be tried again)
+            if not self.win.winfo_exists() or (stopped and problem):
+                return
+            if problem:
+                self.note.set(f"The Yahoo sign-in didn't finish: {for_app(problem)}")
+                if code is None:
+                    self.save_button.state(["!disabled"])
+                return
+            if existing is not None:
+                existing.auth, existing.oauth_client_id = "oauth2-yahoo", ""
+            else:
+                self.app.cfg.accounts.append(acct)
+            save_config(self.app.cfg, self.app.path)
+            self.app.reload()
+            self.app.acct_note.set(f"Connected! {acct.email} has {folders} folders. "
+                                   + ("It now signs in through Yahoo." if existing is not None else
+                                      "Next: press Preview on the Sort page to see where your mail would go."))
+            self.win.destroy()
+
+        self.app.jobs.start(lambda: finish_yahoo(acct, signin, code), done)
 
     def _account(self) -> AccountConfig | None:
         """The new account from the form, or None (with the reason shown) when something is missing."""

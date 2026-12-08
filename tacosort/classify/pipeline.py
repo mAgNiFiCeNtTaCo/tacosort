@@ -64,6 +64,9 @@ class Classifier:
         self.own = {a.email.lower() for a in config.accounts if a.email} | \
                    {a.username.lower() for a in config.accounts if a.username and "@" in a.username}
         self._learned_warned = False
+        # Yahoo's rules for programs it approves: mail data is not passed on to anyone else. Accounts
+        # signed in through Yahoo (not with an app password) therefore never reach the AI step.
+        self.no_ai = {a.id for a in config.accounts if a.auth == "oauth2-yahoo"}
 
     # ---- public --------------------------------------------------------------------------------
     def classify(self, msg: Message) -> Decision:
@@ -82,7 +85,7 @@ class Classifier:
             guesses.append(guess)
             # Only mail with bulk/robot markers of its own may be moved by an AI verdict, so
             # personal-looking mail is not sent at all (also keeps it private).
-            if decision is None and not looks_personal(msg):
+            if decision is None and not looks_personal(msg) and msg.account not in self.no_ai:
                 unsure.append(i)
 
         if unsure and self.ai is not None and self.config.ai.enabled:

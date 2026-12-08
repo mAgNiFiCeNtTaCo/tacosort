@@ -16,7 +16,10 @@ Optional OAuth2 sign-in (XOAUTH2) for two providers:
 - Google: the "installed app" flow. TacoSort opens the browser, Google sends the person back to a tiny
   web server on this computer (http://127.0.0.1:<port>), protected with PKCE. Needs the person's own
   Google "Desktop app" client id and client secret.
-In both cases the long-lived refresh token is stored in the keychain as `account:<id>`; short-lived
+- Yahoo: the same kind of flow, with TacoSort's own client ID and no secret (a "public client" with
+  PKCE). The ID comes with the official downloads only (appkeys.py); without it this sign-in is off.
+  Yahoo either shows a code to paste ("oob") or sends the browser back to http://127.0.0.1:<port>.
+In every case the long-lived refresh token is stored in the keychain as `account:<id>`; short-lived
 access tokens are only kept in memory. Only the standard library is used for HTTP (urllib).
 """
 
@@ -26,7 +29,9 @@ import base64
 import hashlib
 import http.server
 import json
+import os
 import secrets
+import socket
 import threading
 import time
 import urllib.error
@@ -34,7 +39,9 @@ import urllib.parse
 import urllib.request
 import webbrowser
 from collections.abc import Callable
+from dataclasses import dataclass
 
+from .. import appkeys
 from ..backend import BackendError
 from ..models import AccountConfig
 
@@ -45,6 +52,9 @@ MICROSOFT_SCOPE = "https://outlook.office.com/IMAP.AccessAsUser.All offline_acce
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_SCOPE = "https://mail.google.com/"
+YAHOO_AUTH_URL = "https://api.login.yahoo.com/oauth2/request_auth"
+YAHOO_TOKEN_URL = "https://api.login.yahoo.com/oauth2/get_token"
+YAHOO_SCOPE = "mail-r mail-w"
 
 # Replaceable in tests.
 _sleep = time.sleep
@@ -322,7 +332,7 @@ def google_auth_url(client_id: str, redirect_uri: str, challenge: str, state: st
 
 
 class _RedirectHandler(http.server.BaseHTTPRequestHandler):
-    """Catches Google's redirect back to http://127.0.0.1:<port>/?code=...&state=...
+    """Catches the redirect (Google's or Yahoo's) back to http://127.0.0.1:<port>/?code=...&state=...
 
     Only a request carrying this sign-in's secret `state` counts; anything else gets 400 and the
     server keeps waiting, so another program on this computer can't end or fake the sign-in."""
@@ -355,13 +365,21 @@ class _RedirectHandler(http.server.BaseHTTPRequestHandler):
 
 
 class _RedirectServer(http.server.ThreadingHTTPServer):
-    """The one-off web server on 127.0.0.1 (never the network) that waits for Google's redirect."""
+    """The one-off web server on 127.0.0.1 (never the network) that waits for the redirect."""
 
     daemon_threads = True
     block_on_close = False      # closing never waits for a stuck connection
+    # Windows would let a second program listen on the same port with "reuse address": there the port
+    # is taken for this server alone, so nothing else on the computer can receive the sign-in.
+    allow_reuse_address = os.name != "nt"
 
-    def __init__(self, state: str):
-        super().__init__(("127.0.0.1", 0), _RedirectHandler)
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def __init__(self, state: str, port: int = 0):
+        super().__init__(("127.0.0.1", port), _RedirectHandler)
         self.state = state
         self.result: dict[str, str] | None = None
         self.done = threading.Event()
@@ -430,6 +448,169 @@ def _google_refresh(account: AccountConfig, refresh_token: str) -> str:
     return _remember(account, answer)
 
 
+# ---- Yahoo: authorization code with PKCE, as a public client (no secret) --------------------------
+
+_NO_YAHOO = (
+    "This copy of TacoSort has no Yahoo sign-in. Only the official downloads carry it, and only once "
+    "Yahoo has approved TacoSort (docs/yahoo-oauth.md). Use an app password for this account instead."
+)
+
+
+def yahoo_available() -> bool:
+    """True when this copy of TacoSort carries a Yahoo client ID, so "Sign in with Yahoo" can be offered."""
+    return bool(appkeys.yahoo_client_id())
+
+
+def _yahoo_client_id() -> str:
+    client_id = appkeys.yahoo_client_id()
+    if not client_id:
+        raise CredentialError(_NO_YAHOO)
+    return client_id
+
+
+def _yahoo_loopback(redirect: str) -> int:
+    """The port of a http://127.0.0.1:<port> redirect address. Anything else is refused: the answer
+    must come back to this computer and nowhere else."""
+    parts = urllib.parse.urlparse(redirect)
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost") or not port:
+        raise CredentialError(
+            "The Yahoo sign-in is set up with an address TacoSort can't use (it must be 'oob' or "
+            "http://127.0.0.1:<port>). See docs/yahoo-oauth.md."
+        )
+    return port
+
+
+@dataclass
+class YahooSignIn:
+    """One Yahoo sign-in that has been started: the page to open, and what is needed to finish it."""
+
+    url: str
+    verifier: str
+    state: str
+    redirect_uri: str
+    server: _RedirectServer | None = None
+
+    @property
+    def needs_code(self) -> bool:
+        """True when Yahoo shows a code for the person to paste; False when the browser hands it back."""
+        return self.server is None
+
+
+def yahoo_auth_url(client_id: str, redirect_uri: str, challenge: str, state: str) -> str:
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": YAHOO_SCOPE,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": state,
+    }
+    return f"{YAHOO_AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+def yahoo_begin() -> YahooSignIn:
+    """Start a Yahoo sign-in. Open `.url` in the browser, then call `yahoo_finish` (with the code the
+    person pasted when `.needs_code`, else with the one `yahoo_wait` returns)."""
+    client_id = _yahoo_client_id()
+    redirect = appkeys.yahoo_redirect()
+    verifier, challenge = pkce_pair()
+    state = secrets.token_urlsafe(16)
+    server = None
+    if redirect != appkeys.OOB:
+        port = _yahoo_loopback(redirect)
+        try:
+            server = _RedirectServer(state, port)
+        except OSError:
+            raise CredentialError(
+                f"Another program on this computer is using port {port}, which the Yahoo sign-in needs. "
+                "Close it (or wait a minute if you just cancelled a sign-in) and try again."
+            ) from None
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+    return YahooSignIn(yahoo_auth_url(client_id, redirect, challenge, state), verifier, state, redirect, server)
+
+
+def yahoo_cancel(signin: YahooSignIn) -> None:
+    """Stop waiting for a sign-in that was started (closes the one-off web server, if there is one)."""
+    server, signin.server = signin.server, None
+    if server is not None:
+        server.accept({"error": "access_denied"})
+        server.shutdown()
+        server.server_close()
+
+
+def yahoo_wait(signin: YahooSignIn, timeout: int = 300) -> str:
+    """Wait for the browser to hand the sign-in back to this computer; returns the code."""
+    server = signin.server
+    if server is None:
+        raise CredentialError("This Yahoo sign-in gives a code to paste; there is nothing to wait for.")
+    try:
+        server.done.wait(timeout)
+        result = server.result
+    finally:
+        yahoo_cancel(signin)
+    if result is None:
+        raise CredentialError("Yahoo sign-in timed out: nothing came back from the browser. Please try again.")
+    if "code" not in result:
+        raise _explain(result, "Yahoo sign-in")
+    return result["code"]
+
+
+def _explain_yahoo(answer: dict, what: str) -> CredentialError:
+    code = str(answer.get("error", "unknown"))
+    if code in ("invalid_client", "unauthorized_client"):
+        return CredentialError(
+            f"{what} failed ({code}). Yahoo no longer accepts this copy of TacoSort's sign-in. Install "
+            "the newest TacoSort, then sign in to Yahoo again (Accounts > Add an account, same email)."
+        )
+    if code == "invalid_grant":
+        return CredentialError(
+            f"{what} failed ({code}). The Yahoo sign-in has expired, was taken away in your Yahoo "
+            "account, or the code was mistyped. Sign in to Yahoo again."
+        )
+    return _explain(answer, what)
+
+
+def yahoo_finish(account: AccountConfig, signin: YahooSignIn, code: str) -> None:
+    """Trade the code for tokens and save the lasting one in the keychain (as `account:<id>`)."""
+    code = "".join(code.split())
+    if not code:
+        raise CredentialError("Paste the code Yahoo shows first.")
+    answer = _post_form(YAHOO_TOKEN_URL, {
+        "grant_type": "authorization_code",
+        "code": code,
+        "client_id": _yahoo_client_id(),
+        "redirect_uri": signin.redirect_uri,
+        "code_verifier": signin.verifier,
+    })
+    if "access_token" not in answer:
+        raise _explain_yahoo(answer, "Yahoo sign-in")
+    if not answer.get("refresh_token"):
+        raise CredentialError("Yahoo did not hand out a lasting sign-in (refresh token). Please try again.")
+    _remember(account, answer)
+
+
+def _yahoo_refresh(account: AccountConfig, refresh_token: str) -> str:
+    answer = _post_form(YAHOO_TOKEN_URL, {
+        "grant_type": "refresh_token",
+        "client_id": _yahoo_client_id(),
+        "redirect_uri": appkeys.yahoo_redirect(),
+        "refresh_token": refresh_token,
+    })
+    if "access_token" not in answer:
+        raise _explain_yahoo(answer, "Refreshing the Yahoo sign-in")
+    return _remember(account, answer)   # Yahoo may hand out a new refresh token: it is saved
+
+
+def forget_token(account_id: str) -> None:
+    """Drop the access token kept in memory for an account (after a sign-in that was not kept)."""
+    _token_cache.pop(account_id, None)
+
+
 # ---- used by ImapBackend -------------------------------------------------------------------------
 
 def get_access_token(account: AccountConfig) -> str:
@@ -446,4 +627,6 @@ def get_access_token(account: AccountConfig) -> str:
         return _microsoft_refresh(account, refresh_token)
     if account.auth == "oauth2-google":
         return _google_refresh(account, refresh_token)
+    if account.auth == "oauth2-yahoo":
+        return _yahoo_refresh(account, refresh_token)
     raise CredentialError(f"Account '{account.id}' does not use OAuth2 sign-in (auth is '{account.auth}').")

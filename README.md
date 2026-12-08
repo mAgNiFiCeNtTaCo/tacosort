@@ -273,7 +273,9 @@ Full details, and what to do when it goes wrong: [docs/providers.md](docs/provid
   [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 - **Yahoo:** Account Security > External connections > Create app password
   ([login.yahoo.com/account/security](https://login.yahoo.com/account/security)). Yahoo doesn't show the
-  button on every account; see [docs/providers.md](docs/providers.md).
+  button on every account; see [docs/providers.md](docs/providers.md). Signing in on Yahoo's own page
+  instead is built but switched off until Yahoo approves TacoSort
+  ([docs/yahoo-oauth.md](docs/yahoo-oauth.md)).
 - **iCloud:** with two-factor authentication on, go to [account.apple.com](https://account.apple.com) >
   Sign-In and Security > App-Specific Passwords.
 - **Outlook.com / Hotmail / Live / MSN:** Microsoft no longer allows passwords here. TacoSort signs in

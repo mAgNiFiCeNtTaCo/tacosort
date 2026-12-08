@@ -27,7 +27,9 @@ _FALLBACK_PROVIDERS = {
     "gmail", "outlook", "yahoo", "icloud", "aol", "fastmail", "zoho", "gmx", "gmx-net", "protonmail-bridge",
     "custom",
 }
-AUTH_KINDS = ("password", "oauth2-google", "oauth2-microsoft")
+AUTH_KINDS = ("password", "oauth2-google", "oauth2-microsoft", "oauth2-yahoo")
+# oauth2-yahoo uses TacoSort's own client ID (appkeys.py), so the settings file holds none for it
+OWN_CLIENT_ID = ("oauth2-google", "oauth2-microsoft")
 
 # Words that turn a category off in YAML (`promotions: off`). YAML itself turns off/no/false into False.
 _OFF_WORDS = {"off", "none", "no", "false", "disabled", ""}
@@ -555,7 +557,7 @@ def config_problems(cfg: AppConfig) -> list[str]:
             problems.append(f"{label}: port {a.port} isn't valid (it must be between 1 and 65535; usually 993).")
         if a.auth not in AUTH_KINDS:
             problems.append(f"{label}: auth '{a.auth}' isn't known (use one of: {', '.join(AUTH_KINDS)}).")
-        if a.auth.startswith("oauth2-") and not a.oauth_client_id:
+        if a.auth in OWN_CLIENT_ID and not a.oauth_client_id:
             problems.append(f"{label}: {a.auth} needs 'oauth_client_id' (see docs/outlook-oauth.md).")
         if not a.watch_folders:
             problems.append(f"{label}: 'watch_folders' is empty, so nothing would be sorted (usually INBOX).")

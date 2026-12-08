@@ -9,6 +9,9 @@ Writes to dist/:
   macOS    TacoSort-<version>-macos.zip     TacoSort.app inside
   Linux    TacoSort-<version>-linux         one file (chmod +x, then run it)
 
+With TACOSORT_YAHOO_CLIENT_ID in the environment (GitHub's release build gets it from a repository
+secret) the app carries TacoSort's Yahoo sign-in; without it that sign-in is off. See docs/yahoo-oauth.md.
+
 Every build is checked by running the result with --smoke-test, which imports every part of TacoSort,
 the keychain and Tkinter inside the built app.
 """
@@ -87,15 +90,45 @@ def windows_installer_zip(exe: Path, ver: str, out_dir: Path = DIST) -> Path:
     return final
 
 
-def smoke(app: Path) -> None:
+KEY_NAMES = {"YAHOO_CLIENT_ID": "TACOSORT_YAHOO_CLIENT_ID", "YAHOO_REDIRECT": "TACOSORT_YAHOO_REDIRECT"}
+
+
+def app_keys(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """The keys for an official build, from the environment ({} when the client ID is not set)."""
+    environ = os.environ if environ is None else environ
+    keys = {name: (environ.get(var) or "").strip() for name, var in KEY_NAMES.items()}
+    return {k: v for k, v in keys.items() if v} if keys["YAHOO_CLIENT_ID"] else {}
+
+
+def write_app_keys(keys: dict[str, str], package_dirs: list[Path]) -> list[Path]:
+    """Write tacosort/_appkeys.py (git ignores it) into each copy of the package PyInstaller may read.
+    Returns the files written, for the build to delete again."""
+    if not keys:
+        return []
+    text = '"""Written by packaging/build.py for an official build. Never commit this file."""\n' + "".join(
+        f"{name} = {value!r}\n" for name, value in sorted(keys.items()))
+    written = []
+    for folder in dict.fromkeys(p.resolve() for p in package_dirs):
+        target = folder / "_appkeys.py"
+        target.write_text(text, encoding="utf-8")
+        written.append(target)
+    return written
+
+
+def smoke(app: Path, yahoo: bool = False) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "smoke.txt"
+        # without the build's own variables: the answer must come from what is inside the app
+        env = {k: v for k, v in os.environ.items() if k not in KEY_NAMES.values()}
         result = subprocess.run([str(app), "--smoke-test", str(out)], check=False, capture_output=True, text=True,
-                                timeout=300)
+                                timeout=300, env=env)
         text = out.read_text(encoding="utf-8") if out.exists() else ""
         if result.returncode != 0 or not text.rstrip().endswith("ok"):
             raise SystemExit(f"The built app failed its self-check (exit {result.returncode}).\n{text}\n"
                              f"{result.stdout}\n{result.stderr}")
+        if ("yahoo sign-in on" in text) != yahoo:
+            raise SystemExit(f"The built app has the Yahoo sign-in {'off' if yahoo else 'on'}, "
+                             f"but this build was meant to have it {'on' if yahoo else 'off'}.")
         print(text.splitlines()[0], "|", text.splitlines()[-3], "|", text.splitlines()[-2])
 
 
@@ -105,10 +138,19 @@ def main() -> int:
     kind = system()
     ver = version()
     shutil.rmtree(BUILD, ignore_errors=True)
-    PyInstaller.__main__.run(pyinstaller_args(kind))
+    import tacosort
+
+    keys = app_keys()
+    yahoo = bool(keys)
+    written = write_app_keys(keys, [ROOT / "tacosort", Path(tacosort.__file__).parent])
+    try:
+        PyInstaller.__main__.run(pyinstaller_args(kind))
+    finally:
+        for path in written:
+            path.unlink(missing_ok=True)
     if kind == "windows":
         built = DIST / "TacoSort.exe"
-        smoke(built)
+        smoke(built, yahoo)
         final = DIST / f"TacoSort-{ver}-windows.exe"
         final.unlink(missing_ok=True)
         built.rename(final)
@@ -116,7 +158,7 @@ def main() -> int:
         print(f"Built {bundle} ({bundle.stat().st_size // (1024 * 1024)} MB)")
     elif kind == "macos":
         bundle = DIST / "TacoSort.app"
-        smoke(bundle / "Contents" / "MacOS" / "TacoSort")
+        smoke(bundle / "Contents" / "MacOS" / "TacoSort", yahoo)
         final = DIST / f"TacoSort-{ver}-macos.zip"
         final.unlink(missing_ok=True)
         # ditto keeps the app's permissions and links, which a plain zip would lose
@@ -128,7 +170,7 @@ def main() -> int:
                     z.write(path, path.relative_to(DIST))
     else:
         built = DIST / "TacoSort"
-        smoke(built)
+        smoke(built, yahoo)
         final = DIST / f"TacoSort-{ver}-linux"
         final.unlink(missing_ok=True)
         built.rename(final)

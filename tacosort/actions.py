@@ -37,6 +37,30 @@ def try_login(acct: AccountConfig, password: str | None = None) -> tuple[str | N
         cli._close(backend)
 
 
+def finish_yahoo(acct: AccountConfig, signin: Any, code: str | None) -> tuple[str | None, int]:
+    """Finish a Yahoo sign-in for `acct` (its auth already "oauth2-yahoo") and check mail can be read:
+    (problem or None, number of folders). `code` is what the person pasted, or None to wait for the
+    browser. When it doesn't work, the account's keychain entry is put back as it was (an app password
+    it already had stays)."""
+    auth = cli._auth()
+    try:
+        before = auth.get_secret(acct.id)
+        auth.yahoo_finish(acct, signin, auth.yahoo_wait(signin) if code is None else code)
+    except BackendError as e:
+        return str(e) or "The Yahoo sign-in didn't work.", 0
+    problem, folders = try_login(acct)
+    if problem:
+        auth.forget_token(acct.id)
+        try:
+            if before:
+                auth.set_secret(acct.id, before)
+            else:
+                auth.delete_secret(acct.id)
+        except BackendError:
+            pass      # the keychain went away mid-way: the problem below is the one to show
+    return problem, folders
+
+
 def enabled_accounts(cfg: AppConfig) -> list[AccountConfig]:
     return [a for a in cfg.accounts if a.enabled]
 

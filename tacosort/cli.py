@@ -461,6 +461,38 @@ def _microsoft_login(acct: AccountConfig, provider: Any) -> bool:
     return True
 
 
+def _yahoo_login(acct: AccountConfig) -> bool:
+    """Sign in on Yahoo's own page (official downloads only). True when the account works."""
+    from . import actions
+
+    auth = _auth()
+    say("")
+    say("Yahoo asks you, on its own page, to let TacoSort read and move your mail. Your Yahoo password is")
+    say("typed there, never in TacoSort, and you can take the access away at any time in your Yahoo account.")
+    say("AI sorting, if you turn it on, is never used for an account signed in this way.")
+    acct.auth = "oauth2-yahoo"
+    try:
+        signin = auth.yahoo_begin()
+    except BackendError as e:
+        say(f"The Yahoo sign-in couldn't start: {e}")
+        return False
+    say("")
+    say(f"Opening your browser. If it does not open, visit:\n{signin.url}")
+    auth._open_browser(signin.url)
+    code = None
+    if signin.needs_code:
+        code = ask("Paste the code Yahoo shows (or press Enter to stop): ")
+        if not code:
+            return False
+    else:
+        say("Waiting for you to approve it in the browser...")
+    problem, _folders = actions.finish_yahoo(acct, signin, code)
+    if problem:
+        say(f"The Yahoo sign-in didn't finish: {problem}")
+        return False
+    return True
+
+
 def _forget_secrets(account_id: str) -> bool:
     """Delete every keychain entry of an account. False (after a plain warning) when that failed."""
     try:
@@ -517,9 +549,16 @@ def add_account(ctx: Ctx) -> AccountConfig | None:
 
     acct = AccountConfig(id=acct_id, email=email, provider=provider.key, host=host, port=port, ssl=ssl,
                          auth=provider.auth)
-    if acct.auth == "oauth2-microsoft":
+    yahoo = (provider.key == "yahoo" and _auth().yahoo_available()
+             and ask_yes("Sign in on Yahoo's own page in your browser? (No = use an app password)", True))
+    if yahoo and _yahoo_login(acct):
+        works = True
+    elif yahoo and not ask_yes("Use an app password instead?", True):
+        works = False
+    elif acct.auth == "oauth2-microsoft":
         works = _microsoft_login(acct, provider)
-    elif acct.auth == "password":
+    elif acct.auth in ("password", "oauth2-yahoo"):
+        acct.auth = "password"
         works = _password_login(acct, provider)
     else:
         say(f"{provider.name} needs a sign-in type ({acct.auth}) the wizard can't set up yet; "

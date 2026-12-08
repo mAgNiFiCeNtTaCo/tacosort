@@ -38,7 +38,12 @@ jobs:
         run: |
           python -m pip install --require-hashes -r packaging/requirements-build.txt
           python -m pip install --no-deps --no-build-isolation .
+      # TacoSort's Yahoo sign-in: its client ID is a repository secret, added to the app here and kept
+      # out of the source (docs/yahoo-oauth.md). No secret set = the sign-in is off in this build.
       - name: Build and check
+        env:
+          TACOSORT_YAHOO_CLIENT_ID: ${{ secrets.YAHOO_CLIENT_ID }}
+          TACOSORT_YAHOO_REDIRECT: ${{ vars.YAHOO_REDIRECT }}
         run: python packaging/build.py
       # A signed record that this file was built here from this commit:
       # gh attestation verify <file> -R mAgNiFiCeNtTaCo/tacosort

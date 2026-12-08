@@ -17,6 +17,7 @@ htmlcov/
 config.yaml
 !examples/config.example.yaml
 *.token
+tacosort/_appkeys.py
 *.secret
 .env
 reports/

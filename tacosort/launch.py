@@ -45,6 +45,9 @@ def smoke_test(path: str) -> int:
     for name, _ in FILES.values():
         if not (WEB / name).exists():
             raise SystemExit(f"missing web/{name}")
+    from tacosort import appkeys
+
+    lines.append("yahoo sign-in " + ("on" if appkeys.yahoo_client_id() else "off"))
     lines.append("ok")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

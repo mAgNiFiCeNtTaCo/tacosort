@@ -144,8 +144,8 @@ class AccountConfig:
     port: int = 993
     ssl: bool = True
     username: str = ""                    # defaults to email
-    auth: str = "password"                # "password" | "oauth2-google" | "oauth2-microsoft"
-    oauth_client_id: str = ""             # only for oauth2-* (not secret for public clients)
+    auth: str = "password"                # "password" | "oauth2-google" | "oauth2-microsoft" | "oauth2-yahoo"
+    oauth_client_id: str = ""             # oauth2-google / -microsoft only (not secret for public clients)
     watch_folders: list[str] = field(default_factory=lambda: ["INBOX"])
     enabled: bool = True
 

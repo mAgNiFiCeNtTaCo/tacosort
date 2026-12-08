@@ -318,7 +318,12 @@ class ImapBackend:
                     ) from None
             try:
                 if self.account.auth.startswith("oauth2"):
-                    client.oauth2_login(user, secret)
+                    # XOAUTH2 everywhere it is offered; a server that only lists OAUTHBEARER gets that
+                    if (not client.has_capability("AUTH=XOAUTH2")
+                            and client.has_capability("AUTH=OAUTHBEARER")):
+                        client.oauthbearer_login(user, secret)
+                    else:
+                        client.oauth2_login(user, secret)
                 else:
                     client.login(user, secret)
             except _DROPPED as exc:   # the line dropped: not a password problem
@@ -350,6 +355,9 @@ class ImapBackend:
             return (f"{base}\nIMAP is switched off for this mailbox. Look for an IMAP setting in your "
                     "mail's web settings; for a work or school account, ask your administrator to allow IMAP.")
         if self.account.auth.startswith("oauth2"):
+            if self.account.auth == "oauth2-yahoo":
+                return (f"{base}\nYahoo did not accept the sign-in. Sign in to Yahoo again: add the same "
+                        "email once more on the Accounts page (or run 'tacosort accounts add').")
             return (f"{base}\nThe sign-in token was not accepted. Run 'tacosort setup' to sign in again.")
         if key == "outlook":
             return (f"{base}\nMicrosoft no longer accepts passwords for Outlook.com/Hotmail IMAP. Run "

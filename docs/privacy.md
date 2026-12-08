@@ -44,6 +44,10 @@ Where the key comes from: first the `ANTHROPIC_API_KEY` environment variable (or
 `api_key_env`), then the keychain. Use `tacosort config ai-key`: a variable you set in one terminal
 window is not seen by the background schedule, so AI would quietly be skipped there.
 
+One kind of account is never sent to the AI, even with AI on: a Yahoo account signed in on Yahoo's own
+page instead of with an app password ([yahoo-oauth.md](yahoo-oauth.md); switched off until Yahoo
+approves TacoSort). Yahoo's rules for that sign-in say mail data may not be passed on to anyone else.
+
 For each such message it sends:
 
 - the sender's name and email address;
