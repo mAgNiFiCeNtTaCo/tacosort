@@ -15,10 +15,10 @@
               "id": "979da9f6",
               "role": "Solo (continued)",
               "start": "2026-12-08T01:50",
-              "end": "2026-12-08T02:45",
-              "did": "Corrected the Yahoo app password steps, read Yahoo's developer pages (one web-fetch helper), drafted the email, built PKCE sign-in + build-time ID + no-AI rule + docs with 25 tests, builds checked on and off",
+              "end": "2026-12-08T03:20",
+              "did": "Corrected the Yahoo app password steps, read Yahoo's developer pages (one web-fetch helper), drafted the email, built PKCE sign-in + build-time ID + no-AI rule + docs with 25 tests, builds checked on and off; read Yahoo's policy, drafted the access form answers (owner submitted it), made Yahoo-signed-in accounts headers-only",
               "outcome": "done",
-              "files": 20
+              "files": 23
             }
           ]
         }

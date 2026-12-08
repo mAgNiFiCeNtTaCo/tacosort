@@ -27,10 +27,11 @@ server, Outlook through OAuth2) into one shared folder scheme and keeps it sorte
 - Security audit and slop check 2026-11-01: all findings fixed (b7fa6d0); releases from 0.2.0 on carry
   `SHA256SUMS.txt` and a build attestation.
 - **Yahoo's own sign-in** (2026-12-08, in `main`, not in a release): built, switched off until Yahoo
-  approves TacoSort and gives it an ID (`docs/yahoo-oauth.md`). Asked Yahoo by email 2026-12-08.
+  approves TacoSort and gives it an ID (`docs/yahoo-oauth.md`). Asked Yahoo by email and through its
+  access form 2026-12-08; no answer yet.
 - Start: `tacosort setup` → `tacosort preview` → `tacosort run --backlog --yes` (old mail) →
   `tacosort schedule on` (keeps new mail sorted).
-- Tests: `.venv\Scripts\python -m pytest -q`: 776 passed, 2 skipped (POSIX-only), ruff clean.
+- Tests: `.venv\Scripts\python -m pytest -q`: 777 passed, 2 skipped (POSIX-only), ruff clean.
   GitHub CI green on Windows, macOS and Linux (2026-12-08, commit d67ffad). CI jobs stop after 20 minutes.
 - In real use on three of the owner's accounts (app passwords, background schedule every 15 min):
   personal Gmail Inbox 59 -> 1, business Gmail 299 -> 18, Yahoo "Main"
@@ -77,13 +78,29 @@ server, Outlook through OAuth2) into one shared folder scheme and keeps it sorte
   (checksums, attestation) and by a replace-and-release plan. **Decided against (unless Yahoo demands a
   secret):** a small website of the owner's that finishes the sign-in. It would stop a copied ID, but every
   user's Yahoo sign-in would pass through it, which breaks "nothing leaves your computer".
-- **Checked:** 776 tests passed, 2 skipped (25 new in `tests/test_yahoo_signin.py`); ruff clean; CI green
+- **Checked:** 777 tests passed, 2 skipped (26 new in `tests/test_yahoo_signin.py`); ruff clean; CI green
   on all three systems (d67ffad); the app built here with a made-up ID reports "on" and without one "off";
   the Build workflow on GitHub reports "off" on all three (no secret set). Slop scan of the changed docs:
   no hits.
 - **Not checked:** anything against Yahoo. It follows Yahoo's published pages and tests use a stand-in.
   Open questions for the first real try: whether Yahoo issues a public client without a secret, whether
   "oob" or a loopback address is what they register, and the exact scope names.
+- **Yahoo's access form submitted by the owner (2026-12-08)**, on top of the email. Answers given (drafted
+  here, sent by the owner): no company (one-person open-source project); IMAP only; headers only, no
+  bodies, contacts or calendar; nothing leaves the user's computer; no advertising or sharing; AI step
+  disabled for these accounts; about 30 downloads so far, fewer than 100 Yahoo users expected in the first
+  year, about 4 IMAP connections per user per hour; no existing contract; **no third-party security audit**
+  (the 2026-11-01 audit was our own); privacy policy = `docs/privacy.md` on GitHub (same site as the app's
+  address, which the form requires). The developer account is the owner's Yahoo login.
+- **Yahoo's policy read** (the "Our policy details" part of the Developer Access page): no transfer of
+  mail data to third parties, no advertising or profiling, privacy and security policies "easily
+  accessible to the user", consent per use, "minimum security standards" (not specified), access can be
+  withdrawn at any time. It doesn't say whether a person without a company can qualify.
+- **Fix found while checking the answers** (6f752eb): with AI on, the short piece of message text was
+  fetched for every account, also one the AI step never sees. An `oauth2-yahoo` account now has headers
+  read only (`engine._run_folder`), with a test; `docs/privacy.md` lists Yahoo's sign-in page.
+- **Not done, offered:** a "Privacy" entry on the app's Help page that links to the privacy page (the
+  policy wants it easy to find inside the product). Do it before the feature is switched on.
 - **Open:** Yahoo's answer. Yes -> `docs/yahoo-oauth.md` "Switching it on", try the owner's own account,
   release. The owner's live copy is unchanged (0.2.2) and needs nothing for this.
 - Resources (2026-12-08 02:40, task + phone page + the owner's window open): 5 processes, 106 MB RAM,
