@@ -7,6 +7,8 @@ TacoSort runs on your own computer. There is no TacoSort server, account, analyt
 - **Your mail server**, over an encrypted connection (IMAP with SSL/TLS or STARTTLS), to read
   headers and move messages.
 - **Microsoft's sign-in page**, only for Outlook.com / Hotmail accounts, to get and renew your sign-in.
+- **Yahoo's sign-in page**, only for a Yahoo account you chose to sign in there instead of with an app
+  password ([yahoo-oauth.md](yahoo-oauth.md)), to get and renew your sign-in.
 - **Anthropic's API**, only if you turn the optional AI on (below).
 - **Tailscale**, only if you turn on the phone page: `tailscale serve` passes requests from your own
   Tailscale devices to the page on this computer. The page itself listens on 127.0.0.1 only and is
@@ -47,6 +49,7 @@ window is not seen by the background schedule, so AI would quietly be skipped th
 One kind of account is never sent to the AI, even with AI on: a Yahoo account signed in on Yahoo's own
 page instead of with an app password ([yahoo-oauth.md](yahoo-oauth.md); switched off until Yahoo
 approves TacoSort). Yahoo's rules for that sign-in say mail data may not be passed on to anyone else.
+For such an account TacoSort reads headers only, never the short piece of text.
 
 For each such message it sends:
 

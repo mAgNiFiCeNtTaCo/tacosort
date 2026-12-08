@@ -346,3 +346,26 @@ def test_the_command_line_signs_in_with_a_pasted_code(kr, with_id, monkeypatch):
 
     monkeypatch.setattr(actions, "finish_yahoo", lambda acct, signin, code: ("Yahoo said no.", 0))
     assert not cli._yahoo_login(acct) and any("Yahoo said no." in s for s in said)
+
+
+def test_no_message_text_is_read_for_a_yahoo_signed_in_account():
+    from tacosort.engine import run_once
+    from tacosort.store import Store
+    from tacosort.testing import FakeBackend
+
+    asked = {}
+
+    class Watching(FakeBackend):
+        def fetch(self, folder, uids, with_snippet=False):
+            asked[self.account_id] = with_snippet
+            return super().fetch(folder, uids, with_snippet=with_snippet)
+
+    accounts = [yahoo(), AccountConfig(id="pw", email="old@yahoo.com", provider="yahoo")]
+    cfg = AppConfig(accounts=accounts, ai=AIConfig(enabled=True, send_snippet=True))
+    backends = {}
+    for acct in accounts:
+        b = Watching(acct.id)
+        b.add("INBOX", make_message("noreply@shop.example.com", "Your order has shipped"))
+        backends[acct.id] = b
+    run_once(cfg, Store(":memory:"), backends, dry_run=True, backlog=True, log=lambda line: None)
+    assert asked == {"ya": False, "pw": True}

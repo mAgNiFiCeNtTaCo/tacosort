@@ -456,8 +456,11 @@ def _run_folder(config: AppConfig, store: Store, backend: MailBackend, account: 
         if moves_left[0] <= 0:
             break
         chunk = candidates[i : i + BATCH]
+        # The short piece of text is only for the AI step, which an account signed in through Yahoo
+        # never reaches: for it, headers are all that is read.
         fetched = {m.uid: m for m in backend.fetch(folder, chunk, with_snippet=config.ai.enabled
-                                                   and config.ai.send_snippet)}
+                                                   and config.ai.send_snippet
+                                                   and account.auth != "oauth2-yahoo")}
         done.update(u for u in chunk if u not in fetched)     # vanished meanwhile: nothing to do
         todo: list[Message] = []
         kept_ids: list[tuple[str, str]] = []
