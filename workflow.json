@@ -3,6 +3,31 @@
   "about": "TacoSort (was TidyInbox): open-source tool that sorts every email account into one folder scheme and keeps it sorted",
   "runs": [
     {
+      "title": "Yahoo's own sign-in, built and switched off",
+      "date": "2026-12-08",
+      "summary": "One session traced a missing Yahoo app password to Yahoo's own eligibility rules, drafted the request to Yahoo, and built the Yahoo sign-in so it stays off until an approved ID is added at build time.",
+      "stages": [
+        {
+          "name": "Diagnose, ask Yahoo, build",
+          "kind": "solo",
+          "sessions": [
+            {
+              "id": "979da9f6",
+              "role": "Solo (continued)",
+              "start": "2026-12-08T01:50",
+              "end": "2026-12-08T02:45",
+              "did": "Corrected the Yahoo app password steps, read Yahoo's developer pages (one web-fetch helper), drafted the email, built PKCE sign-in + build-time ID + no-AI rule + docs with 25 tests, builds checked on and off",
+              "outcome": "done",
+              "files": 20
+            }
+          ]
+        }
+      ],
+      "lessons": [
+        "When a provider's approval is uncertain, build the feature so it is inert without the approved key and say plainly it was never tried against the real service."
+      ]
+    },
+    {
       "title": "TidyInbox built by a nodeterm team, reviewed, fixed, published",
       "date": "2026-10-28",
       "summary": "Four builders and an integrator built TidyInbox in the shared tree; a three-lens review, a five-station fix wave and a re-check cleared every blocker before it went public with green CI.",

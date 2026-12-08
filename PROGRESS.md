@@ -3,7 +3,7 @@
 TacoSort (called TidyInbox until 2026-10-28) is an open-source (MIT) Python tool that sorts every email account a person has (any IMAP
 server, Outlook through OAuth2) into one shared folder scheme and keeps it sorted in the background.
 
-## Where it stands (2026-11-26)
+## Where it stands (2026-12-08)
 - Public at https://github.com/mAgNiFiCeNtTaCo/tacosort. **Release 0.2.3** (2026-11-26,
   https://github.com/mAgNiFiCeNtTaCo/tacosort/releases/tag/v0.2.3; 0.2.2 the same day, 0.2.0 and 0.2.1 2026-11-23, 0.1.0 2026-10-29): a one-file app
   for Windows (15 MB; since 0.2.3 also a zip with an installer, per person, no administrator), macOS Apple
@@ -26,10 +26,12 @@ server, Outlook through OAuth2) into one shared folder scheme and keeps it sorte
   3.14.10.
 - Security audit and slop check 2026-11-01: all findings fixed (b7fa6d0); releases from 0.2.0 on carry
   `SHA256SUMS.txt` and a build attestation.
+- **Yahoo's own sign-in** (2026-12-08, in `main`, not in a release): built, switched off until Yahoo
+  approves TacoSort and gives it an ID (`docs/yahoo-oauth.md`). Asked Yahoo by email 2026-12-08.
 - Start: `tacosort setup` → `tacosort preview` → `tacosort run --backlog --yes` (old mail) →
   `tacosort schedule on` (keeps new mail sorted).
-- Tests: `.venv\Scripts\python -m pytest -q`: 751 passed, 2 skipped (POSIX-only), ruff clean.
-  GitHub CI green on Windows, macOS and Linux (2026-11-26, commit cc8b074). CI jobs stop after 20 minutes.
+- Tests: `.venv\Scripts\python -m pytest -q`: 776 passed, 2 skipped (POSIX-only), ruff clean.
+  GitHub CI green on Windows, macOS and Linux (2026-12-08, commit d67ffad). CI jobs stop after 20 minutes.
 - In real use on three of the owner's accounts (app passwords, background schedule every 15 min):
   personal Gmail Inbox 59 -> 1, business Gmail 299 -> 18, Yahoo "Main"
   ~10,600 -> 174 (since 2026-10-29), plus mail younger than 24 hours. What stays: recent mail from
@@ -39,9 +41,54 @@ server, Outlook through OAuth2) into one shared folder scheme and keeps it sorte
   `security_keep_days: 3`, `business_keep_days: 3`, `old_mail_days: 180`, a rule for the school's domain ->
   `School` (Yahoo only).
 - Untested for real: Outlook/Google OAuth, AI sorting against the live API, the Windows at-logon trigger, the phone
-  page's sign-in start on macOS / Linux, a real double-click of the Windows installer.
+  page's sign-in start on macOS / Linux, a real double-click of the Windows installer, the Yahoo sign-in (needs Yahoo's ID).
 
 ## Log
+### 2026-12-08: Yahoo's own sign-in, built and switched off; Yahoo's app password steps corrected
+- **How it started:** the owner's oldest Yahoo account has no "Create app password" option (their main
+  Yahoo account has it, without 2-step verification). 2-step verification, a new password, the phone app
+  and a wait changed nothing. Yahoo's support chat: eligibility is decided automatically, support can't
+  switch it on, use an app with "Yahoo's secure sign-in method".
+- **Yahoo steps corrected** (c38ebba): the button is **Create app password** under **External
+  connections**, and it can be missing; the Add account window, `docs/providers.md` and the README say so.
+  The AOL steps still say "Generate app password" (not checked).
+- **Asked Yahoo** (owner sent the email to mail-api@yahooinc.com on 2026-12-08): do they approve an
+  open-source desktop app for `mail-r mail-w`, and is a public client (PKCE, no secret) acceptable. The
+  email promises the ID stays out of the public source and offers AI off for Yahoo accounts. **No answer yet.**
+- **Built, off by default** (d67ffad; owner: "build everything ... if approved we simply turn on, if not
+  we leave it there"):
+  - `tacosort/imap/auth.py`: `yahoo_begin` / `yahoo_wait` / `yahoo_finish` / `yahoo_cancel`: authorization
+    code + PKCE, no client secret; Yahoo shows a code to paste ("oob", the default) or hands back to
+    `http://127.0.0.1:<port>` (nothing else is accepted). New account auth `oauth2-yahoo`, which stores no
+    client ID in the settings file.
+  - `tacosort/appkeys.py`: the ID comes from `tacosort/_appkeys.py` (gitignored; written by
+    `packaging/build.py` from the GitHub secret `YAHOO_CLIENT_ID`, deleted again after the build) or from
+    `TACOSORT_YAHOO_CLIENT_ID`. No ID = no button, no prompt, nothing changed. The build's self-check
+    prints `yahoo sign-in on/off` (never the ID) and fails when the app inside doesn't match.
+  - Window and `accounts add`: "Sign in with Yahoo" plus "Use an app password instead"; an existing
+    app-password account can be switched; a failed sign-in puts the saved app password back
+    (`actions.finish_yahoo`).
+  - An `oauth2-yahoo` account never reaches the AI step (`classify/pipeline.py`).
+  - IMAP login uses OAUTHBEARER when a server lists that and not XOAUTH2 (Yahoo's documentation shows
+    only OAUTHBEARER).
+  - Found on the way: on Windows a second program could listen on the sign-in listener's port
+    ("reuse address"); the listener now takes it exclusively (also covers the Google sign-in).
+- **Decided:** protect the ID by keeping it out of the source, by the proof official builds already carry
+  (checksums, attestation) and by a replace-and-release plan. **Decided against (unless Yahoo demands a
+  secret):** a small website of the owner's that finishes the sign-in. It would stop a copied ID, but every
+  user's Yahoo sign-in would pass through it, which breaks "nothing leaves your computer".
+- **Checked:** 776 tests passed, 2 skipped (25 new in `tests/test_yahoo_signin.py`); ruff clean; CI green
+  on all three systems (d67ffad); the app built here with a made-up ID reports "on" and without one "off";
+  the Build workflow on GitHub reports "off" on all three (no secret set). Slop scan of the changed docs:
+  no hits.
+- **Not checked:** anything against Yahoo. It follows Yahoo's published pages and tests use a stand-in.
+  Open questions for the first real try: whether Yahoo issues a public client without a secret, whether
+  "oob" or a loopback address is what they register, and the exact scope names.
+- **Open:** Yahoo's answer. Yes -> `docs/yahoo-oauth.md` "Switching it on", try the owner's own account,
+  release. The owner's live copy is unchanged (0.2.2) and needs nothing for this.
+- Resources (2026-12-08 02:40, task + phone page + the owner's window open): 5 processes, 106 MB RAM,
+  0% CPU, port 8747, disk 232 MB; whole PC CPU 12% of 32 threads, RAM 31.6 of 64 GB, GPU 50%.
+
 ### 2026-11-26: Release 0.2.3: a Windows installer in a zip
 - Owner's ask: "it also should have a zip installer" (cc8b074, tag `v0.2.3`), then "update git as needed
   with fancyness".
